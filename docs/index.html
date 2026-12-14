@@ -98,6 +98,8 @@ label.f,div.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:va
 .helppop b{color:#FFD27A}
 .iconbtn{border:1px solid var(--line);background:var(--surface);border-radius:10px;width:36px;height:36px;display:grid;place-items:center;flex:none}
 .iconbtn svg{width:18px;height:18px}
+.iconbtn.on{background:var(--warm-soft);border-color:var(--warm);color:var(--ink)}
+.iconbtn:disabled{opacity:.4;cursor:default}
 
 .tally{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .tally div,.tally button{border-radius:10px;padding:8px 4px;text-align:center;background:var(--surface2);border:0;font:inherit;color:inherit}
@@ -1217,6 +1219,7 @@ function serveCounts(M){
 }
 function vPlan(){
   const M=S.planM,sun=sundaysOf(M),ms=activeMembers(),el=eligibility(M);
+  const lock=planLockOf(M),undo=planUndoOf(M);
   if(!sun.includes(S.vd))S.vd=sun.includes(S.week)?S.week:sun[0];
   const d=S.vd;
   const no=ms.filter(m=>!el.res[m.id].ok);
@@ -1237,9 +1240,12 @@ function vPlan(){
   </section>
   <section class="card plan-card" style="display:flex;flex-direction:column;gap:12px">
     <div class="sec-h"><h2>한달 임사표</h2>${help(`지난달 출결로 임사 자격이 안 되는 인원과 그 주일 불참 인원을 빼고, 한 달 동안 고루 서도록 배치합니다. 배치 횟수가 같으면 지난달에 덜 선 사람이 먼저 들어갑니다. 남자는 한 주에 최소 1명·최대 3명이고, 2명이면 목사님 기준 좌우에 한 명씩 세웁니다. 강단은 항상 목사님입니다. 지난 주일 배치는 바꾸지 않습니다.`)}<span class="sp"></span>
-      <button class="btn sm pri" data-act="planAuto" ${S.canWrite?"":"disabled"}>한달 자동 배치</button>
-      <button class="iconbtn" data-act="planShuffle" ${S.canWrite?"":"disabled"} aria-label="한달 재배치" title="조건은 그대로, 사람과 자리를 다시 뽑기" style="width:32px;height:32px">${ICON_RE}</button>
+      <button class="btn sm pri" data-act="planAuto" ${S.canWrite&&!lock?"":"disabled"}>한달 자동 배치</button>
+      <button class="iconbtn" data-act="planShuffle" ${S.canWrite&&!lock?"":"disabled"} aria-label="한달 재배치" title="조건은 그대로, 사람과 자리를 다시 뽑기" style="width:32px;height:32px">${ICON_RE}</button>
+      <button class="iconbtn ${lock?"on":""}" data-act="planLock" ${S.canWrite?"":"disabled"} aria-pressed="${!!lock}" aria-label="${lock?"자동 배치 잠금 풀기":"자동 배치 잠그기"}" title="${lock?"잠금 풀기":"자동 배치·재배치 버튼 잠그기"}" style="width:32px;height:32px">${lock?ICON_LOCK:ICON_UNLOCK}</button>
       <button class="btn sm" data-act="copyMonth">카톡용 복사</button></div>
+    ${lock?`<p class="hint">🔒 ${fmtM(M)} 임사표가 잠겨 있어 자동 배치·재배치를 누를 수 없습니다. 주일별 [수정]은 그대로 됩니다.${lock.by?` (${esc(lock.by)} · ${lock.at?fmtShort(ds(new Date(lock.at))):""})`:""}</p>`:""}
+    ${undo&&!lock?`<div class="banner row" style="justify-content:space-between;gap:8px"><span>${esc(undo.by||"")} · ${hhmm(undo.at)}에 한 ${undo.kind==="shuffle"?"한달 재배치":"한달 자동 배치"}를 되돌릴 수 있습니다.</span><button class="btn sm" data-act="planUndo">실행취소</button></div>`:""}
     <div class="plan">${sun.map(x=>{const L=lineOf(x)||{};const past=x<today();
       const gc={M:0,F:0};[...(L.left||[]),...(L.right||[])].forEach(id=>{const m=memberById(id);if(m&&gc[m.gender]!==undefined)gc[m.gender]++});
       return `<div class="pw"><div class="pw-h"><b>${fmtD(x)}</b>${past?'<span class="hint">지난 주일</span>':""}${gc.M+gc.F?`<span class="hint num">남 ${gc.M} · 여 ${gc.F}</span>`:""}<span class="sp"></span><button class="btn sm" data-act="planEdit" data-v="${x}">수정</button></div>
@@ -1289,7 +1295,31 @@ function arrangeSides(pick,rnd){
   };
   return {left:spread(L),right:spread(R)};
 }
+const ICON_LOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const ICON_UNLOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/></svg>';
+const planLockOf=M=>{const l=(S.cfg.planLocks||{})[M];return l&&l.on?l:null};
+function planUndoOf(M){let u=null;try{u=JSON.parse(ls.get("his.planUndo")||"null")}catch(e){}return u&&u.month===M?u:null}
+async function planLock(){
+  const M=S.planM,on=!planLockOf(M);
+  const v={on,by:whoLabel(),at:new Date().toISOString()};
+  S.cfg={...S.cfg,planLocks:{...(S.cfg.planLocks||{}),[M]:v}};render();
+  try{await merge("config/main",{planLocks:{[M]:v}});toast(on?`${fmtM(M)} 임사표를 잠갔습니다`:`${fmtM(M)} 잠금을 풀었습니다`);log("임사",`${fmtM(M)} 임사표 ${on?"잠금":"잠금 해제"}`)}
+  catch(e){wErr(e)}
+}
+async function planUndo(){
+  const M=S.planM,u=planUndoOf(M);if(!u)return;
+  if(planLockOf(M)){toast("잠금을 먼저 풀어 주세요.");return}
+  try{
+    for(const [d,prev] of Object.entries(u.prev)){
+      if(prev){S.mline[d]=prev;if(d===S.week)S.lineup=prev;await put("lineup/"+d,prev)}
+      else{S.mline[d]=null;if(d===S.week)S.lineup=null;await del("lineup/"+d)}
+    }
+    ls.set("his.planUndo","");render();
+    toast("배치를 이전 상태로 되돌렸습니다");log("임사",`${fmtM(M)} 한달 ${u.kind==="shuffle"?"재배치":"자동 배치"} 실행취소`);
+  }catch(e){wErr(e)}
+}
 function planConfirm(kind){
+  if(planLockOf(S.planM)){toast("임사표가 잠겨 있습니다. 🔒 를 눌러 잠금을 풀어 주세요.");return}
   const sun=sundaysOf(S.planM).filter(d=>d>=today());
   if(!sun.length){toast("이 달에는 남은 주일이 없습니다.");return}
   const filled=sun.filter(d=>{const L=lineOf(d);return L&&[L.leader,...(L.left||[]),...(L.right||[])].some(Boolean)});
@@ -1300,8 +1330,11 @@ function planConfirm(kind){
 }
 async function planRun(kind){
   closeModal();
+  if(planLockOf(S.planM))return;
   const {plan,short}=planMonth();const n=SLOTS();
   const fix=a=>Array.from({length:n},(_,i)=>(a||[])[i]||"");
+  const prev={};Object.keys(plan).forEach(d=>{const L=lineOf(d);prev[d]=L?JSON.parse(JSON.stringify(L)):null});
+  ls.set("his.planUndo",JSON.stringify({month:S.planM,kind,prev,by:whoLabel(),at:new Date().toISOString()}));
   try{
     for(const d of Object.keys(plan)){
       const p=plan[d];const data={leader:"",left:fix(p.left),right:fix(p.right),by:whoLabel(),at:new Date().toISOString(),auto:true};
@@ -2028,6 +2061,8 @@ document.addEventListener("click",async e=>{
     case "planAuto":if(!S.who){showWho();return}planConfirm("auto");break;
     case "planShuffle":if(!S.who){showWho();return}planConfirm("shuffle");break;
     case "planRun":planRun(v);break;
+    case "planLock":if(!S.who){showWho();return}planLock();break;
+    case "planUndo":if(!S.who){showWho();return}planUndo();break;
     case "planEdit":S.week=v;subWeek();S.tab="lineup";ls.set("his.tab",S.tab);render();window.scrollTo(0,0);break;
     case "goPlan":S.tab="plan";ls.set("his.tab",S.tab);S.planM=mk(S.week);S.vd=S.week;subMonth();render();window.scrollTo(0,0);break;
     case "copyMonth":copyText(monthText());break;

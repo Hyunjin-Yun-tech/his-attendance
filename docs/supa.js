@@ -124,8 +124,8 @@
   const ready = authed.then(async () => {
     await loadAll();
     const { data: { session } } = await sb.auth.getSession();
-    if (session) sb.realtime.setAuth(session.access_token);
-    sb.auth.onAuthStateChange((ev, s) => { if (s && ev === "TOKEN_REFRESHED") sb.realtime.setAuth(s.access_token) });
+    try { if (session) sb.realtime.setAuth(session.access_token) } catch (e) {}
+    sb.auth.onAuthStateChange((ev, s) => { try { if (s && ev === "TOKEN_REFRESHED") sb.realtime.setAuth(s.access_token) } catch (e) {} });
     sb.channel("docs").on("postgres_changes", { event: "*", schema: "public", table: "docs" }, ev => {
       if (ev.eventType === "DELETE") { if (ev.old && ev.old.path) { cache.delete(ev.old.path); emit(ev.old.path) } }
       else if (ev.new && ev.new.path) { cache.set(ev.new.path, ev.new.data); emit(ev.new.path) }
