@@ -871,14 +871,16 @@ function seasonOf(d){
   return {name:"창조절",c:"gr"};
 }
 const obsOn=d=>(litYear(Number(d.slice(0,4))).obs[d]||[]);
-const evOn=d=>S.events.filter(e=>e.date===d).sort((a,b)=>(a.at||"")<(b.at||"")?-1:1);
+const evEnd=e=>e.end&&e.end>e.date?e.end:e.date;
+const evOn=d=>S.events.filter(e=>e.date&&e.date<=d&&d<=evEnd(e)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||"")<(b.at||"")?-1:1);
+const evSpan=e=>evEnd(e)!==e.date?`${fmtShort(e.date)}~${mk(evEnd(e))===mk(e.date)?Number(evEnd(e).slice(8)):fmtShort(evEnd(e))}`:fmtShort(e.date);
 function calOpen(){S.calOpen=true;S.calM=mk(today());S.calD=today();calRender()}
 function calRender(){
   if(!S.calOpen)return;
   const M=S.calM,first=M+"-01",start=addDays(first,-pd(first).getDay());
   const cells=[];for(let i=0;i<42;i++){const d=addDays(start,i);if(i>=35&&mk(d)!==M)break;cells.push(d)}
   const sel=S.calD,so=seasonOf(sel),ob=obsOn(sel),ev=evOn(sel);
-  const monthEv=S.events.filter(e=>mk(e.date||"")===M).sort((a,b)=>a.date<b.date?-1:1);
+  const monthEv=S.events.filter(e=>e.date&&e.date<=M+"-31"&&evEnd(e)>=M+"-01").sort((a,b)=>a.date<b.date?-1:1);
   openModal(`<div class="cal-h"><button class="iconbtn" data-act="calShift" data-v="-1" aria-label="이전 달">${ICON.prev}</button><span class="t">${fmtM(M)}</span><button class="iconbtn" data-act="calShift" data-v="1" aria-label="다음 달">${ICON.next}</button></div>
     <div class="row" style="justify-content:space-between"><span class="litpill"><i style="background:${LIT[seasonOf(M+"-15").c]}"></i>${seasonOf(M+"-15").name}</span><button class="btn sm" data-act="calToday">오늘</button></div>
     <div class="cal">${DOW.map(w=>`<span class="dw">${w}</span>`).join("")}
@@ -889,23 +891,25 @@ function calRender(){
     <div>
       <div class="row" style="justify-content:space-between"><h3 style="font-size:16px">${fmtD(sel)}</h3><span class="litpill"><i style="background:${LIT[so.c]}"></i>${so.name}</span></div>
       ${ob.map(x=>`<div class="evrow"><span class="tag ob">교회력</span><div class="tx"><b>${esc(x.name)}</b></div></div>`).join("")}
-      ${ev.map(x=>`<div class="evrow"><span class="tag ev">일정</span><div class="tx"><b>${esc(x.title)}</b>${x.memo?`<small>${esc(x.memo)}</small><br>`:""}<small>${esc(x.by||"")}</small></div>${S.canWrite?`<button class="btn sm warn" data-act="evDel" data-id="${x.id}">삭제</button>`:""}</div>`).join("")}
+      ${ev.map(x=>`<div class="evrow"><span class="tag ev">일정</span><div class="tx"><b>${esc(x.title)}</b>${evEnd(x)!==x.date?`<small>${evSpan(x)}</small><br>`:""}${x.memo?`<small>${esc(x.memo)}</small><br>`:""}<small>${esc(x.by||"")}</small></div>${S.canWrite?`<button class="btn sm warn" data-act="evDel" data-id="${x.id}">삭제</button>`:""}</div>`).join("")}
       ${!ob.length&&!ev.length?'<p class="hint">이 날은 등록된 절기나 일정이 없습니다.</p>':""}
     </div>
     ${S.canWrite?`<div style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px">
       <b style="font-size:14px">${fmtD(sel)} 일정 추가</b>
       <input type="text" id="evT" placeholder="예: 찬양팀 MT, 특송 연습, 성탄 칸타타" maxlength="60">
       <input type="text" id="evMemo" placeholder="메모 (선택) 예: 오후 2시 · 교육관" maxlength="200">
+      <label class="row" style="gap:8px;font-size:13px;color:var(--muted)">끝나는 날 (여러 날일 때)<input type="date" id="evEnd" min="${sel}" style="flex:1"></label>
       <button class="btn pri" data-act="evAdd">일정 추가</button></div>`:""}
-    ${monthEv.length?`<div><h4 style="margin:4px 0 4px;font-size:13px">${fmtM(M)} 일정 ${monthEv.length}개</h4>${monthEv.map(x=>`<div class="evrow" style="padding:6px 0"><span class="tag ev num">${fmtShort(x.date)}</span><div class="tx"><b style="font-size:13px">${esc(x.title)}</b></div></div>`).join("")}</div>`:""}
+    ${monthEv.length?`<div><h4 style="margin:4px 0 4px;font-size:13px">${fmtM(M)} 일정 ${monthEv.length}개</h4>${monthEv.map(x=>`<div class="evrow" style="padding:6px 0"><span class="tag ev num">${evSpan(x)}</span><div class="tx"><b style="font-size:13px">${esc(x.title)}</b>${x.memo?`<small>${esc(x.memo)}</small>`:""}</div></div>`).join("")}</div>`:""}
     <p class="hint">교회력은 부활절 날짜를 기준으로 자동 계산합니다. 교단·교회마다 지키는 절기가 조금 다를 수 있어요.</p>
     <div class="acts"><button class="btn" data-act="calClose">닫기</button></div>`);
 }
 async function evAdd(){
   const t=($("#evT").value||"").trim(),memo=($("#evMemo").value||"").trim();if(!t){toast("일정 이름을 입력해 주세요.");return}
   if(!S.who){showWho();return}
-  const d=S.calD;
-  try{const ref=S.db.collection("events").doc();const data={date:d,title:t,memo,by:whoLabel(),at:new Date().toISOString()};
+  const d=S.calD,end=($("#evEnd")&&$("#evEnd").value)||"";
+  if(end&&end<d){toast("끝나는 날이 시작일보다 빠릅니다.");return}
+  try{const ref=S.db.collection("events").doc();const data={date:d,title:t,memo,by:whoLabel(),at:new Date().toISOString()};if(end&&end>d)data.end=end;
     S.events=[...S.events,{id:ref.id,...data}];calRender();await put("events/"+ref.id,data);toast("일정을 추가했습니다");log("일정",`${fmtShort(d)} ${t} 추가`)}catch(e){wErr(e)}
 }
 async function evDel(id){
