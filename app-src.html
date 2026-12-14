@@ -113,6 +113,7 @@ label.f,div.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:va
 @media (min-width:600px){.scrim{align-items:center}}
 .sheet{background:var(--surface);border-radius:18px;width:100%;max-width:440px;max-height:86vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .sheet h3{margin:0;font-size:18px}
+.sheet>.acts:last-child{position:sticky;bottom:-20px;z-index:2;background:var(--surface);margin:0 -20px -20px;padding:12px 20px 20px;border-top:1px solid var(--line)}
 .sheet .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .sheet .acts .btn{flex:1;justify-content:center;padding-block:11px}
 .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -874,12 +875,6 @@ function calRender(){
       ${ev.map(x=>`<div class="evrow"><span class="tag ev">일정</span><div class="tx"><b>${esc(x.title)}</b>${evEnd(x)!==x.date?`<small>${evSpan(x)}</small><br>`:""}${x.memo?`<small>${esc(x.memo)}</small><br>`:""}<small>${esc(x.by||"")}</small></div>${S.canWrite?`<button class="btn sm warn" data-act="evDel" data-id="${x.id}">삭제</button>`:""}</div>`).join("")}
       ${!ob.length&&!ev.length?'<p class="hint">이 날은 등록된 절기나 일정이 없습니다.</p>':""}
     </div>
-    ${S.canWrite?`<div style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px">
-      <b style="font-size:14px">${fmtD(sel)} 일정 추가</b>
-      <input type="text" id="evT" placeholder="예: 찬양팀 MT, 특송 연습, 성탄 칸타타" maxlength="60">
-      <input type="text" id="evMemo" placeholder="메모 (선택) 예: 오후 2시 · 교육관" maxlength="200">
-      <label class="row" style="gap:8px;font-size:13px;color:var(--muted)">끝나는 날 (여러 날일 때)<input type="date" id="evEnd" min="${sel}" style="flex:1"></label>
-      <button class="btn pri" data-act="evAdd">일정 추가</button></div>`:""}
     ${monthEv.length?`<div><h4 style="margin:4px 0 4px;font-size:13px">${fmtM(M)} 일정 ${monthEv.length}개</h4>${monthEv.map(x=>`<div class="evrow" style="padding:6px 0"><span class="tag ev num">${evSpan(x)}</span><div class="tx"><b style="font-size:13px">${esc(x.title)}</b>${x.memo?`<small>${esc(x.memo)}</small>`:""}</div></div>`).join("")}</div>`:""}
     <p class="hint">교회력은 부활절 날짜를 기준으로 자동 계산합니다. 교단·교회마다 지키는 절기가 조금 다를 수 있어요.</p>
     <div class="acts"><button class="btn" data-act="calClose">닫기</button></div>`);
