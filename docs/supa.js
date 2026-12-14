@@ -121,13 +121,18 @@
     };
   }
   const collection = c => ({ doc: id => doc(c + "/" + (id || rid())), onSnapshot: fn => listen(colL, c, fn) });
-  let subscribedOnce = false;
   const ready = authed.then(async () => {
     await loadAll();
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) sb.realtime.setAuth(session.access_token);
+    sb.auth.onAuthStateChange((ev, s) => { if (s && ev === "TOKEN_REFRESHED") sb.realtime.setAuth(s.access_token) });
     sb.channel("docs").on("postgres_changes", { event: "*", schema: "public", table: "docs" }, ev => {
       if (ev.eventType === "DELETE") { if (ev.old && ev.old.path) { cache.delete(ev.old.path); emit(ev.old.path) } }
       else if (ev.new && ev.new.path) { cache.set(ev.new.path, ev.new.data); emit(ev.new.path) }
-    }).subscribe(st => { if (st === "SUBSCRIBED") { if (subscribedOnce) loadAll().catch(() => {}); subscribedOnce = true } });
+    }).subscribe(st => {
+      // 구독이 실제로 걸리기까지 1~2초 사이에 바뀐 내용을 놓치지 않도록 한 번 더 받는다 (재연결 때도)
+      if (st === "SUBSCRIBED") setTimeout(() => loadAll().catch(() => {}), 2000);
+    });
     // 폰에서 앱을 다시 열면 그사이 바뀐 내용을 다시 받는다
     let hidAt = 0;
     document.addEventListener("visibilitychange", () => {

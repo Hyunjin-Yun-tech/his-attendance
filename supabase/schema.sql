@@ -58,6 +58,14 @@ begin
   return found;
 end $$;
 
+-- 앱(로그인한 사용자)에 테이블·함수 사용 권한 부여
+-- (새 프로젝트는 public 스키마의 새 테이블을 자동 공개하지 않는다)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.docs to authenticated;
+grant execute on function public.is_member() to authenticated;
+grant execute on function public.doc_update(text, jsonb) to authenticated;
+grant execute on function public.jsonb_deep_merge(jsonb, jsonb) to authenticated;
+
 -- 실시간 반영
 do $$ begin
   alter publication supabase_realtime add table public.docs;
