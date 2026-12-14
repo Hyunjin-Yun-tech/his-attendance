@@ -1,0 +1,16 @@
+{
+  "name": "HIS 출석부",
+  "short_name": "HIS 출석부",
+  "description": "만나교회 찬양팀 HIS 출석·임사·콘티",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FAF7EE",
+  "theme_color": "#4A8A16",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
