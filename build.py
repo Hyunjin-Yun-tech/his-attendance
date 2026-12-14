@@ -34,7 +34,7 @@ boot = f"""<script src="{SUPABASE_JS}"></script>
 assert src.count("<script>") == 1
 out = head + src.replace("<script>", boot, 1) + """
 <script>
-if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));
 </script>
 </body>
 </html>
