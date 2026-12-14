@@ -81,5 +81,5 @@ create policy files_update on storage.objects for update to authenticated
 create policy files_delete on storage.objects for delete to authenticated
   using (bucket_id = 'files' and public.is_member());
 
--- 4) 로그인할 사람 이메일 (실제 주소로 바꿔서 실행)
--- insert into public.allowed (email) values ('팀장@example.com'), ('부팀장@example.com') on conflict do nothing;
+-- 4) 팀 공용 계정 허용 (docs/config.js 의 teamEmail 과 같아야 함)
+insert into public.allowed (email) values ('his-team@example.com') on conflict do nothing;

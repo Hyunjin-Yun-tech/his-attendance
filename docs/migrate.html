@@ -20,8 +20,7 @@ pre{margin:0;background:#211D18;color:#EDE8DC;border-radius:8px;padding:12px;fon
   <h1>HIS 출석부 · 데이터 옮기기 (처음 한 번)</h1>
   <section>
     <h2>1. 로그인</h2>
-    <input id="em" type="email" placeholder="이메일" autocomplete="username">
-    <input id="pw" type="password" placeholder="비밀번호" autocomplete="current-password">
+    <input id="pw" type="password" placeholder="팀 비밀번호" autocomplete="current-password">
     <button id="login">로그인</button>
   </section>
   <section>
@@ -42,7 +41,7 @@ let authed = false;
 const ready = () => { $("#run").disabled = !(authed && $("#pick").files.length) };
 sb.auth.getSession().then(({ data }) => { if (data.session) { authed = true; log("로그인됨: " + data.session.user.email); ready() } });
 $("#login").onclick = async () => {
-  const { data, error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
+  const { data, error } = await sb.auth.signInWithPassword({ email: C.teamEmail, password: $("#pw").value });
   if (error) return log("로그인 실패: " + error.message);
   const m = await sb.rpc("is_member");
   if (m.data !== true) { await sb.auth.signOut(); return log("허용 목록(allowed)에 없는 계정입니다.") }

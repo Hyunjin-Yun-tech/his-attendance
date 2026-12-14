@@ -12,7 +12,7 @@
 
   /* ---------- 로그인 ---------- */
   let account = "";
-  window.__hisAccount = () => account;
+  window.__hisAccount = () => account === CFG.teamEmail ? "팀 공용 계정" : account;
   window.__hisLogout = async () => { try { await sb.auth.signOut() } catch (e) {} location.reload() };
   const authed = new Promise(resolve => {
     const done = s => { account = (s && s.user && s.user.email) || ""; resolve(s) };
@@ -31,9 +31,9 @@
         const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
         ov = document.createElement("div"); ov.id = "loginOv";
         ov.innerHTML = `<form autocomplete="on">
-          <h1>HIS 출석부</h1><p>등록된 계정으로 로그인해 주세요.</p>
-          <input type="email" name="email" autocomplete="username" placeholder="이메일" required>
-          <input type="password" name="password" autocomplete="current-password" placeholder="비밀번호" required>
+          <h1>HIS 출석부</h1><p>팀 비밀번호를 입력해 주세요. 이 기기에서는 처음 한 번만 넣으면 됩니다.</p>
+          <input type="text" name="username" autocomplete="username" value="${CFG.teamEmail}" hidden>
+          <input type="password" name="password" autocomplete="current-password" placeholder="팀 비밀번호" required autofocus>
           <p class="err" role="alert"></p>
           <button type="submit">로그인</button></form>`;
         document.body.appendChild(ov);
@@ -42,9 +42,9 @@
           e.preventDefault();
           const b = f.querySelector("button"), er = f.querySelector(".err");
           b.disabled = true; er.textContent = "";
-          const { data, error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.password.value });
-          if (error) { b.disabled = false; er.textContent = /invalid/i.test(error.message) ? "이메일 또는 비밀번호가 맞지 않습니다." : "로그인하지 못했습니다. 연결을 확인해 주세요."; return }
-          if (!(await member())) { await sb.auth.signOut(); b.disabled = false; er.textContent = "출석부 사용이 허락되지 않은 계정입니다."; return }
+          const { data, error } = await sb.auth.signInWithPassword({ email: CFG.teamEmail, password: f.password.value });
+          if (error) { b.disabled = false; er.textContent = /invalid/i.test(error.message) ? "비밀번호가 맞지 않습니다." : "로그인하지 못했습니다. 연결을 확인해 주세요."; return }
+          if (!(await member())) { await sb.auth.signOut(); b.disabled = false; er.textContent = "팀 계정 설정이 아직 끝나지 않았습니다. 팀장에게 알려 주세요."; return }
           ov.remove(); done(data.session);
         });
       }

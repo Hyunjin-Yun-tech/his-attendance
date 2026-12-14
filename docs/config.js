@@ -2,5 +2,7 @@
    데이터는 DB의 권한 설정(허용된 이메일만)으로 보호된다. */
 window.HIS_CONFIG = {
   url: "https://YOUR-PROJECT.supabase.co",
-  key: "YOUR-ANON-KEY"
+  key: "YOUR-ANON-KEY",
+  // 팀 공용 계정 (메일은 실제로 보내지 않는 자리표시 주소). 비밀번호는 여기에 적지 않는다.
+  teamEmail: "his-team@example.com"
 };
