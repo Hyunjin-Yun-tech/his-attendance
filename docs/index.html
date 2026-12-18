@@ -118,6 +118,10 @@ label.f,div.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:va
 .mem[data-s="A"]{border-color:var(--a);background:var(--a-soft)}
 .mem[data-s="E"]{border-color:var(--e);background:var(--e-soft)}
 .mem .badge{position:absolute;top:6px;right:6px}
+.mem{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.mem.dim{opacity:.55;border-style:dashed;background:transparent}
+.undobar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:40;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--surface);padding:8px 8px 8px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.2)}
+.undobar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mem.add{border-style:dashed;color:var(--accent);justify-content:center;font-weight:600;font-size:13px;min-height:130px;background:transparent}
 .av{width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--surface2);display:grid;place-items:center;font-weight:700;color:var(--accent);font-size:20px;flex:none;overflow:hidden}
 .av.sm{width:34px;height:34px;font-size:14px}
@@ -454,7 +458,7 @@ const PASTOR="목사님";
 const ST={P:"출석",L:"지각",A:"결석",E:"사유",U:"미체크"};
 const VOTE={Y:"참석",N:"불참",U:"미정"};
 const DOW=["일","월","화","수","목","금","토"];
-const DEF={absenceLimit:2,latePerAbsence:2,excusedCounts:false,lateDay:0,lateTime:"12:10",slots:4,leadName:"",subName:""};
+const DEF={absenceLimit:2,latePerAbsence:2,excusedCounts:false,lateDay:0,lateTime:"12:10",lateEnd:"13:00",slots:4,leadName:"",subName:""};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad=n=>String(n).padStart(2,"0");
@@ -496,7 +500,8 @@ const subs={};
 const memberById=id=>S.members.find(m=>m.id===id);
 const activeMembers=()=>S.members.filter(m=>m.active!==false).sort((a,b)=>PARTS.indexOf(a.part)-PARTS.indexOf(b.part)||a.name.localeCompare(b.name,"ko"));
 const recOf=(date,id)=>{const r=(S.att[date]||{})[id];return r&&r.s?r:null};
-const recordedDates=(from,to)=>Object.keys(S.att).filter(d=>d>=from&&d<=to&&Object.values(S.att[d]).some(r=>r&&r.s&&!r.pre)).sort();
+/* 오늘 이후 날짜는 미리 넣은 기록이 있어도 집계하지 않는다 */
+const recordedDates=(from,to)=>Object.keys(S.att).filter(d=>d>=from&&d<=to&&d<=today()&&Object.values(S.att[d]).some(r=>r&&r.s&&!r.pre)).sort();
 const memberOn=(m,d)=>!m.joined||m.joined<=d;
 function statusOn(m,d){const r=recOf(d,m.id);return r?r.s:"A"}
 function tallyFor(m,dates){
@@ -514,15 +519,14 @@ function eligibility(targetMonth){
   activeMembers().forEach(m=>{const t=tallyFor(m,dates);const e=effAbs(t);res[m.id]={t,e,ok:e<S.cfg.absenceLimit}});
   return {basis,dates,res};
 }
-/* 출석 → 체크 시각이 지각 기준(설정의 요일·시각) 이후면 지각, 이전이면 출석 */
+/* 체크 기본값: 그 출석일 당일 지각 기준 시각~자동 판정 마감 사이에 누르면 지각, 그 밖(이전·마감 뒤·다른 날 입력)은 출석 */
 function lateOf(date,at){
   const c=S.cfg;const t=at?new Date(at):new Date();
   const [y,mo,da]=date.split("-").map(Number);
-  if(new Date(y,mo-1,da).getDay()!==Number(c.lateDay))return "P";
-  const [h,mi]=String(c.lateTime||"12:10").split(":").map(Number);
-  const cut=new Date(y,mo-1,da,h,mi,0,0);
-  return t>cut?"L":"P";
+  const hm=(v,dv)=>{const [h,mi]=String(v||dv).split(":").map(Number);return new Date(y,mo-1,da,h,mi,0,0)};
+  return t>hm(c.lateTime,"12:10")&&t<=hm(c.lateEnd,"13:00")?"L":"P";
 }
+const lateWin=()=>`${S.cfg.lateTime||"12:10"}~${S.cfg.lateEnd||"13:00"}`;
 const attended=s=>s==="P"||s==="L";
 function whoLabel(){const c=S.cfg;if(S.who==="sub")return "부팀장"+(c.subName?" "+c.subName:"");if(S.who==="lead")return "팀장"+(c.leadName?" "+c.leadName:"");return "알 수 없음"}
 
@@ -671,7 +675,12 @@ function vCheck(){
   ms.forEach(m=>{const r=recOf(d,m.id);cnt[r?r.s:"U"]++});
   const parts=["전체",...PARTS.filter(p=>ms.some(m=>m.part===p))];
   const voted=hasVote();
-  const list=ms.filter(m=>(!voted||onSheet(m))&&(S.part==="전체"||m.part===S.part)&&(!S.q||m.name.includes(S.q)));
+  const shown=m=>(S.part==="전체"||m.part===S.part)&&(!S.q||m.name.includes(S.q));
+  const list=ms.filter(m=>(!voted||onSheet(m))&&shown(m));
+  const rest=voted?cameAnyway().filter(shown):[];
+  const left=list.filter(m=>!recOf(d,m.id));
+  const vr=(S.dvotes&&S.dvotes.records)||{};
+  const U=S.undo&&S.undo.d===d?S.undo:null;
   const near=nearCheckDay(today());
   return `<section class="card" style="display:flex;flex-direction:column;gap:14px">
     <div class="datebar" style="flex-wrap:nowrap">
@@ -688,15 +697,58 @@ function vCheck(){
     ${(()=>{const pp=pendingPre();return pp.length&&S.canWrite?`<div class="banner row" style="justify-content:space-between"><span>참석 투표 불참 ${pp.length}명이 아직 반영되지 않았습니다.</span><button class="btn sm pri" data-act="preNow">반영</button></div>`:""})()}
   </section>
   <section style="display:flex;flex-direction:column;gap:10px">
-    <div class="row"><input type="search" id="qBox" placeholder="이름 검색" value="${esc(S.q)}" style="flex:1"></div>
+    <div class="row"><input type="search" id="qBox" placeholder="이름 검색" value="${esc(S.q)}" style="flex:1">${left.length&&S.canWrite?`<button class="btn sm pri" data-act="allIn">남은 ${left.length}명 전원 출석</button>`:""}</div>
     <div class="chips">${parts.map(p=>`<button class="chip" data-act="part" data-v="${esc(p)}" aria-pressed="${S.part===p}">${esc(p)}</button>`).join("")}</div>
     ${S.members.length===0?`<div class="card empty">아직 등록된 멤버가 없습니다.<br>아래 버튼으로 찬양팀 멤버를 추가해 주세요.</div>`:""}
     <div class="grid">
       ${list.map(m=>{const r=recOf(d,m.id);return `<button class="mem" data-act="check" data-id="${m.id}" data-s="${r?r.s:""}">
         ${r?`<span class="badge st ${r.s}">${ST[r.s]}${r.pre?"·투표":""}</span>`:""}${av(m)}<span class="nm">${esc(m.name)}</span><span class="pt">${esc(m.part||"")}${r&&r.at?" · "+hhmm(r.at):""}</span></button>`}).join("")}
-      ${voted?(()=>{const n=cameAnyway().length;return `<button class="mem add" data-act="cameList">+ 불참·미정이었는데 온 사람${n?`<span class="pt">${n}명 중 선택</span>`:""}</button>`})():""}
     </div>
-  </section>`;
+    ${rest.length?`<div class="sec-h" style="margin-top:6px"><h2 style="font-size:14px">투표 안 함 · 불참 투표 ${rest.length}명</h2>${help("참석 투표를 하지 않았거나 불참으로 투표한 사람입니다. 왔으면 누르면 바로 출석 처리되고 위 명단으로 올라갑니다. 길게 누르면 상세 체크 창이 열립니다.")}</div>
+    <div class="grid">${rest.map(m=>`<button class="mem dim" data-act="check" data-id="${m.id}" data-dim="1">${av(m)}<span class="nm">${esc(m.name)}</span><span class="pt">${vr[m.id]==="N"?"불참 투표":"미정·미투표"}</span></button>`).join("")}</div>`:""}
+  </section>
+  ${U?`<div class="undobar" role="status"><span>${esc(U.label)}</span><button class="btn sm" data-act="undoCheck">실행취소</button></div>`:""}`;
+}
+/* 카드 1탭·전원 출석: 체크 기본값(lateOf)으로 바로 기록하고, 직전 상태를 실행취소용으로 보관 */
+let undoT;
+async function quickCheck(ids,label){
+  const d=S.date;const at=new Date().toISOString();const s=lateOf(d,at);
+  const prev={},patch={};
+  ids.forEach(id=>{const r=(S.att[d]||{})[id];prev[id]=r?{...r}:null;patch[id]={s,why:"",pre:false,by:whoLabel(),at,keep:!votedY(id)}});
+  try{
+    await merge("att/"+d,{date:d,records:patch});
+    const names=ids.map(id=>(memberById(id)||{}).name||"").join(", ");
+    S.undo={d,prev,label:label?`${label} ${ST[s]} 처리`:`${names} ${ST[s]}`};
+    clearTimeout(undoT);if(ids.length===1)undoT=setTimeout(()=>{S.undo=null;if(S.tab==="check")render()},8000);
+    log("출석",`${fmtShort(d)} ${ids.length>1?`전원 출석 ${ids.length}명 (${names})`:names} → ${ST[s]}`);
+    render();
+  }catch(e){wErr(e)}
+}
+async function undoCheck(){
+  const u=S.undo;if(!u)return;S.undo=null;clearTimeout(undoT);
+  const patch={};Object.entries(u.prev).forEach(([id,r])=>patch[id]={s:null,why:"",pre:false,by:whoLabel(),at:null,keep:false,...(r||{})});
+  try{
+    await merge("att/"+u.d,{records:patch});
+    toast("실행취소했습니다");
+    log("출석",`${fmtShort(u.d)} 실행취소: ${u.label}`);
+  }catch(e){wErr(e)}
+  render();
+}
+function allInModal(){
+  const d=S.date;const ms=activeMembers().filter(m=>memberOn(m,d));
+  const shown=m=>(S.part==="전체"||m.part===S.part)&&(!S.q||m.name.includes(S.q));
+  const ids=ms.filter(m=>(!hasVote()||onSheet(m))&&shown(m)&&!recOf(d,m.id)).map(m=>m.id);
+  if(!ids.length)return;
+  const s=lateOf(d);
+  S.allIds=ids;
+  openModal(`<h3>남은 ${ids.length}명 전원 출석</h3><p class="hint">${fmtD(d)} · 아직 체크하지 않은 아래 ${ids.length}명을 <span class="st ${s}">${ST[s]}</span>으로 체크합니다. 실행 후 화면 아래 [실행취소]로 되돌릴 수 있습니다.</p>
+    <div class="chips">${ids.map(id=>`<span class="chip">${esc(memberById(id).name)}</span>`).join("")}</div>
+    <div class="acts"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="allInYes">${ids.length}명 ${ST[s]} 처리</button></div>`);
+}
+function openCheck(id,arrive){
+  if(!S.who){showWho();return}
+  if(!isCheckDay(S.date)){toast(CHECK_RULE);return}
+  checkModal(id,arrive);voteReasonFor(S.date,id);
 }
 /* 출석 체크 화면: 참석 투표가 있으면 '참석' 투표자 + 이미 실제로 체크된 사람만 */
 const hasVote=()=>{const V=S.dvotes;return !!(V&&V.records&&Object.values(V.records).some(v=>v==="Y"||v==="N"))};
@@ -706,13 +758,6 @@ const votedY=id=>((S.dvotes&&S.dvotes.records)||{})[id]==="Y";
 function cameAnyway(){
   if(!hasVote())return [];
   return activeMembers().filter(m=>memberOn(m,S.date)&&!onSheet(m));
-}
-function cameModal(){
-  const list=cameAnyway();const V=S.dvotes||{};const rs=V.reasons||{};const vr=V.records||{};
-  const grp=(t,arr)=>arr.length?`<div class="hint" style="margin:6px 0 2px;font-weight:700">${t} ${arr.length}명</div><div class="pick">${arr.map(m=>{const r=recOf(S.date,m.id);return `<button data-act="camepick" data-id="${m.id}">${av(m,"sm")}<span class="nm">${esc(m.name)}${vr[m.id]==="N"?`<small class="hint" style="display:block;font-weight:400">${esc(rs[m.id]||"사유 없음")}</small>`:""}</span>${r&&r.s?`<span class="st ${r.s}">${ST[r.s]}</span>`:""}</button>`}).join("")}</div>`:"";
-  openModal(`<h3>불참·미정이었는데 온 사람</h3><p class="hint">${fmtD(S.date)} 참석 투표에서 참석하지 않은 사람입니다. 온 사람을 누르면 출석 체크 창이 열리고, 체크하면 출석 화면에 추가됩니다.</p>
-    ${list.length?grp("불참 투표",list.filter(m=>vr[m.id]==="N"))+grp("미정 · 투표 안 함",list.filter(m=>vr[m.id]!=="N")):`<div class="empty">모든 인원이 이미 출석 화면에 있습니다.</div>`}
-    <div class="acts"><button class="btn" data-act="close">닫기</button></div>`);
 }
 /* 불참·사유 검토: 참석 투표자 외에는 결석. 사유가 적절하면 사유(출석 인정)로 승인 */
 function absReview(){
@@ -760,20 +805,16 @@ const whenHM=(at,d)=>{const t=at?new Date(at):new Date();const k=t.getFullYear()
 function checkModal(id,arrive){
   const m=memberById(id);if(!m)return;
   const d=S.date;const r=recOf(d,id);
-  const auto=true;
-  const keepAt=r&&attended(r.s)&&r.at?r.at:null;
-  const autoS=lateOf(d,keepAt);
-  const def0=r&&!(arrive&&r.pre)?r.s:"P";
-  const def=auto&&def0==="L"?"P":def0;
-  const lateOn=new Date(...d.split("-").map((x,i)=>i===1?x-1:+x)).getDay()===Number(S.cfg.lateDay);
-  const autoHint=!lateOn?"이 날은 지각 기준이 없는 날이라 출석으로 기록됩니다.":
-    `${keepAt?"처음 체크 "+whenHM(keepAt,d):"지금 "+whenHM(null,d)} · 기준 ${fmtShort(d)} ${esc(S.cfg.lateTime)} → <span class="st ${autoS}">${ST[autoS]}</span>으로 기록됩니다.`;
+  const fresh=!r||(arrive&&r.pre);
+  const autoS=lateOf(d);
+  const def=fresh?autoS:r.s;
+  const autoHint=fresh?`지금 ${whenHM(null,d)} · ${autoS==="L"?`지각 판정 시간(${fmtShort(d)} ${esc(lateWin())})이라 <span class="st L">지각</span>이 기본입니다.`:`지각 판정 시간(${fmtShort(d)} ${esc(lateWin())}) 밖이라 <span class="st P">출석</span>이 기본입니다.`} 다르면 직접 고르세요.`:"";
   const nowT=nowHM();
   openModal(`<div style="display:flex;gap:14px;align-items:center">${av(m,"lg")}<div><h3>${esc(m.name)}</h3><p class="hint">${esc(m.part||"")} · ${fmtD(d)}</p>
     <p class="hint">${r?`현재 <span class="st ${r.s}">${ST[r.s]}</span> · ${r.pre?"참석 투표에서 불참으로 미리 적용"+(r.why?" ("+esc(r.why)+")":""):esc(r.by||"")+" "+(r.at?hhmm(r.at):"")}`:(d===today()?"체크 시각 "+nowT:"지난 날짜 기록")}</p></div></div>
     <div><p class="hint" style="margin-bottom:6px">${r?"상태를 바꾸려면 선택 후 확인을 누르세요.":"이 상태로 체크할까요?"}</p>
-    <div class="seg" id="seg" ${auto?'style="grid-template-columns:repeat(3,1fr)"':""}>${(auto?["P","A","E"]:["P","L","A","E"]).map(v=>`<button data-act="seg" data-v="${v}" aria-pressed="${v===def}">${ST[v]}</button>`).join("")}</div>
-    <p class="hint" id="autoHint" style="margin-top:6px" ${def==="P"?"":"hidden"}>${autoHint}</p></div>
+    <div class="seg" id="seg">${["P","L","A","E"].map(v=>`<button data-act="seg" data-v="${v}" aria-pressed="${v===def}">${ST[v]}</button>`).join("")}</div>
+    ${autoHint?`<p class="hint" style="margin-top:6px">${autoHint}</p>`:""}</div>
     <div class="f" id="whyBox" ${def==="E"||(r&&r.why&&!arrive)?"":"hidden"}>사유<p id="why" data-v="${esc(r&&r.why||"")}" style="margin:0;padding:8px 10px;border-radius:10px;background:var(--surface2);color:var(--ink)">${r&&r.why?esc(r.why):'<span class="hint">사유 없음</span>'}</p><span class="hint">사유는 임사 탭의 참석 조사에서 고칠 수 있습니다.</span></div>
     <p class="hint" id="voteWhy" hidden></p>
     <div class="acts">${r?`<button class="btn warn" data-act="uncheck" data-id="${id}">체크 취소</button>`:hasVote()&&!votedY(id)&&((S.att[d]||{})[id]||{}).keep?`<button class="btn warn" data-act="unlist" data-id="${id}" ${S.canWrite?"":"disabled"}>목록에서 빼기</button>`:""}<button class="btn" data-act="close">취소</button><button class="btn pri" data-act="doCheck" data-id="${id}" ${S.canWrite?"":"disabled"}>확인</button></div>`);
@@ -806,7 +847,6 @@ async function doCheck(id,s){
   const why=s==="E"?($("#why")?.dataset.v||"").trim():"";
   const same=prev&&prev.at&&(prev.s===s||(attended(prev.s)&&attended(s)));
   const at=same?prev.at:new Date().toISOString();
-  if(s==="P")s=lateOf(d,at);
   closeModal();
   if(prev&&prev.s===s&&!prev.pre&&(prev.why||"")===why){toast(`${m.name} ${ST[s]} (변경 없음)`);return}
   try{
@@ -1945,7 +1985,7 @@ function vSettings(){
     rule:()=>`
     <div class="set-row"><span class="lb">임사 불가 기준 ${help("지난달 불참 환산이 이 횟수 이상이면 다음 달 임사 불가")}</span><span class="row"><input type="number" min="1" max="10" id="cfLimit" value="${c.absenceLimit}">회</span></div>
     <div class="set-row"><span class="lb">지각 환산 ${help("지각 몇 번을 불참 1회로 볼지")}</span><span class="row">지각<input type="number" min="1" max="10" id="cfLate" value="${c.latePerAbsence}">회 = 불참 1회</span></div>
-    <div class="set-row"><span class="lb">지각 기준 시각 ${help("이 요일에 이 시각 이후 출석 체크하면 자동으로 지각 처리")}</span><span class="row"><select id="cfDay">${DOW.map((d,i)=>`<option value="${i}" ${Number(c.lateDay)===i?"selected":""}>${d}요일</option>`).join("")}</select><input type="time" id="cfTime" value="${esc(c.lateTime)}"></span></div>
+    <div class="set-row"><span class="lb">지각 판정 시간 ${help("출석일(주일·첫째 토요일) 당일 이 시간 사이에 출석을 누르면 지각이 기본값입니다. 그 밖의 시간이나 다른 날 입력하면 출석이 기본이고, 지각은 체크 창에서 직접 고릅니다.")}</span><span class="row"><input type="time" id="cfTime" value="${esc(c.lateTime)}">~<input type="time" id="cfEnd" value="${esc(c.lateEnd||"13:00")}"></span></div>
     <div class="set-row"><span class="lb">좌우 임사 인원 ${help("인도자 기준 한쪽 인원")}</span><span class="row"><input type="number" min="1" max="8" id="cfSlots" value="${c.slots}">명씩</span></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn pri" data-act="cfgSave" ${S.canWrite?"":"disabled"}>설정 저장</button></div>
   `,
@@ -1961,13 +2001,14 @@ function vSettings(){
   <section class="card">${body[P[0]]()}</section>`;
 }
 /* 설정 하위 화면마다 입력칸이 다르므로, 보이는 칸만 초안에 반영 */
-const CF={cfLead:"leadName",cfSub:"subName",cfLimit:"absenceLimit",cfLate:"latePerAbsence",cfDay:"lateDay",cfTime:"lateTime",cfSlots:"slots"};
+const CF={cfLead:"leadName",cfSub:"subName",cfLimit:"absenceLimit",cfLate:"latePerAbsence",cfTime:"lateTime",cfEnd:"lateEnd",cfSlots:"slots"};
 function cfDraft(){const d={...(S.setDraft||S.cfg)};Object.entries(CF).forEach(([id,k])=>{const el=document.getElementById(id);if(el)d[k]=el.value});S.setDraft=d;return d}
 async function cfgSave(){
   const c=cfDraft();
   const n=(v,lo,hi,d)=>{v=parseInt(v,10);return isNaN(v)?d:Math.min(hi,Math.max(lo,v))};
-  const data={...S.cfg,leadName:String(c.leadName||"").trim(),subName:String(c.subName||"").trim(),absenceLimit:n(c.absenceLimit,1,10,2),latePerAbsence:n(c.latePerAbsence,1,10,2),excusedCounts:false,lateDay:Number(c.lateDay),lateTime:c.lateTime||"12:10",slots:n(c.slots,1,8,4)};
-  try{await put("config/main",data);S.setDraft=null;toast("설정을 저장했습니다");log("설정",`임사 불가 ${data.absenceLimit}회 · 지각 ${data.latePerAbsence}회=불참1 · 지각 ${DOW[data.lateDay]} ${data.lateTime} · 좌우 ${data.slots}명`)}catch(e){wErr(e)}
+  const data={...S.cfg,leadName:String(c.leadName||"").trim(),subName:String(c.subName||"").trim(),absenceLimit:n(c.absenceLimit,1,10,2),latePerAbsence:n(c.latePerAbsence,1,10,2),excusedCounts:false,lateTime:c.lateTime||"12:10",lateEnd:c.lateEnd||"13:00",slots:n(c.slots,1,8,4)};
+  if(data.lateEnd<=data.lateTime){toast("지각 판정 마감은 시작 시각보다 늦어야 합니다");return}
+  try{await put("config/main",data);S.setDraft=null;toast("설정을 저장했습니다");log("설정",`임사 불가 ${data.absenceLimit}회 · 지각 ${data.latePerAbsence}회=불참1 · 지각 판정 ${data.lateTime}~${data.lateEnd} · 좌우 ${data.slots}명`)}catch(e){wErr(e)}
 }
 
 /* ---------- events ---------- */
@@ -1995,14 +2036,21 @@ document.addEventListener("click",async e=>{
     case "dToday":S.date=nearCheckDay(today());subDate();render();break;
     case "dSun":S.date=sundayOf(today());subDate();render();break;
     case "part":S.part=v;render();break;
-    case "check":if(!S.who){showWho();return}if(!isCheckDay(S.date)){toast(CHECK_RULE);return}checkModal(id);voteReasonFor(S.date,id);break;
+    case "check":{
+      if(longPressed){longPressed=false;break}
+      if(!S.who){showWho();return}if(!isCheckDay(S.date)){toast(CHECK_RULE);return}
+      const r=recOf(S.date,id);
+      if((r&&!r.pre)||!S.canWrite)openCheck(id,t.dataset.dim==="1");else quickCheck([id]);
+      break}
+    case "allIn":if(!S.who){showWho();return}if(!isCheckDay(S.date)){toast(CHECK_RULE);return}allInModal();break;
+    case "allInYes":{closeModal();const ids=(S.allIds||[]).filter(x=>!recOf(S.date,x));S.allIds=null;if(ids.length)quickCheck(ids,`남은 ${ids.length}명 전원`);break}
+    case "undoCheck":undoCheck();break;
     case "gseg":document.querySelectorAll("#gseg button").forEach(b=>b.setAttribute("aria-pressed",b===t&&b.getAttribute("aria-pressed")!=="true"?"true":"false"));break;
-    case "seg":document.querySelectorAll("#seg button").forEach(b=>b.setAttribute("aria-pressed",b===t?"true":"false"));$("#whyBox").hidden=v!=="E";{const h=$("#autoHint");if(h)h.hidden=v!=="P"}break;
+    case "seg":document.querySelectorAll("#seg button").forEach(b=>b.setAttribute("aria-pressed",b===t?"true":"false"));$("#whyBox").hidden=v!=="E";break;
     case "doCheck":{const s=document.querySelector('#seg button[aria-pressed="true"]');doCheck(id,s?s.dataset.v:"P");break}
     case "uncheck":unCheck(id);break;
     case "unlist":unList(id);break;
     case "memAdd":memModal(null);break;
-    case "cameList":cameModal();break;
     case "fold":S.open={...S.open,[v]:!S.open[v]};render();break;
     case "spGo":spGo(v);break;
     case "spBack":{let h=null;try{h=history.state}catch(e){}if(h&&h.sp){history.back();break}S.sp="";render();window.scrollTo(0,0);break}
@@ -2012,7 +2060,6 @@ document.addEventListener("click",async e=>{
     case "rvNo":{if(!S.who){showWho();return}const r=recOf(S.date,id);rvSet(id,"A",r&&r.why);break}
     case "rvWhy":{if(!S.who){showWho();return}const m=memberById(id);openModal(`<h3>${esc(m.name)} 사유 입력</h3><p class="hint">${fmtD(S.date)} · 저장하면 사유(출석 인정)로 처리됩니다.</p><label class="f">사유<input type="text" id="rvT" placeholder="예: 출장, 가족 행사"></label><div class="acts"><button class="btn" data-act="absReview">뒤로</button><button class="btn pri" data-act="rvWhySave" data-id="${id}">사유 인정</button></div>`);setTimeout(()=>{const i=$("#rvT");if(i)i.focus()},50);break}
     case "rvWhySave":{const tx=($("#rvT").value||"").trim();if(!tx){toast("사유를 적어 주세요");break}rvSet(id,"E",tx).then(()=>absReview());break}
-    case "camepick":if(!S.who){showWho();return}if(!isCheckDay(S.date)){toast(CHECK_RULE);return}checkModal(id,true);break;
     case "memEdit":memModal(id);break;
     case "memSave":memSave(id||null);break;
     case "memDel":memDel(id);break;
@@ -2115,6 +2162,16 @@ document.addEventListener("change",async e=>{
   if(t.id==="ph"&&t.files&&t.files[0]){startCrop(t.files[0]);t.value=""}
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeModal();S.calOpen=false}});
+/* 출석 카드 길게 누르기 → 상세 체크 창 (뒤따르는 click은 무시) */
+let pressT=null,pressXY=null,longPressed=false;
+document.addEventListener("pointerdown",e=>{
+  const c=e.target.closest&&e.target.closest('.mem[data-act="check"]');if(!c)return;
+  longPressed=false;pressXY=[e.clientX,e.clientY];clearTimeout(pressT);
+  pressT=setTimeout(()=>{pressT=null;longPressed=true;if(navigator.vibrate)try{navigator.vibrate(15)}catch(_){}openCheck(c.dataset.id,c.dataset.dim==="1")},500);
+});
+document.addEventListener("pointermove",e=>{if(pressT&&pressXY&&Math.hypot(e.clientX-pressXY[0],e.clientY-pressXY[1])>10){clearTimeout(pressT);pressT=null}});
+["pointerup","pointercancel"].forEach(k=>document.addEventListener(k,()=>{clearTimeout(pressT);pressT=null}));
+document.addEventListener("contextmenu",e=>{if(e.target.closest&&e.target.closest('.mem[data-act="check"]'))e.preventDefault()});
 /* chart tooltip */
 const tip=$("#tip");
 document.addEventListener("pointermove",e=>{
@@ -2129,7 +2186,7 @@ window.addEventListener("scroll",()=>{const hp=document.getElementById("helpPop"
 document.addEventListener("keydown",e=>{const t=e.target;if(t&&t.classList&&t.classList.contains("qh")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();helpPop(t)}});
 /* ---------- boot ---------- */
 renderWho();
-showWho();
+if(!S.who)showWho();
 init();
 })();
 </script>

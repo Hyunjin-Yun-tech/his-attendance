@@ -1,6 +1,6 @@
 /* 앱 화면은 항상 최신을 먼저 받고(네트워크 우선), 끊겼을 때만 저장본을 쓴다.
    CDN 라이브러리는 버전이 고정이라 저장본을 먼저 쓴다. DB·파일 요청은 건드리지 않는다. */
-const CACHE = "his-v7";
+const CACHE = "his-v8";
 const SHELL = ["./", "./index.html", "./supa.js", "./config.js", "./manifest.webmanifest", "./icon-192-v2.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())) });
 self.addEventListener("activate", e => {
