@@ -260,24 +260,32 @@ body:has(.undobar) .toast{bottom:calc(var(--navh) + 40px + env(safe-area-inset-b
 .cal-h .t{flex:1;text-align:center;font-weight:700;font-size:17px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
 .cal .dw{font-size:11px;text-align:center;color:var(--muted);font-weight:600;padding:2px 0}
-.cal .dw:first-child{color:var(--a)}
-.cd{border:0;border-radius:8px;min-height:58px;padding:3px 2px 4px;display:flex;flex-direction:column;align-items:center;gap:1px;background:var(--surface2);position:relative;min-width:0;border-bottom:3px solid transparent}
-.cd.out{opacity:.35}
-.cd .n{font-size:13px;font-weight:600;line-height:1.2}
-.cd.sun .n{color:var(--a)}
-.cd.today .n{background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:0 6px}
+.cal .dw:first-child{color:var(--ink);font-weight:700}
+.cd{border:0;border-radius:8px;min-height:55px;padding:3px 2px 5px;display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--surface);position:relative;min-width:0}
+.cd::after{content:"";position:absolute;bottom:3px;left:15%;right:15%;height:3px;background:var(--season);border-radius:2px}
+.cd.out{color:var(--muted);background:var(--bg)}
+.cd .n{font-size:16px;line-height:26px;width:26px;height:26px;font-weight:500}
+.cd.check .n{font-weight:700}
+.cd.check::before,.check-key::before{content:"";width:5px;height:5px;background:var(--ink2);transform:rotate(45deg)}
+.cd.check::before{position:absolute;top:5px;left:3px}
+.check-key::before{display:inline-block;margin:0 6px 1px 2px}
+.cd.today .n{background:var(--accent);color:var(--accent-ink);border-radius:50%}
 .cd.sel{box-shadow:inset 0 0 0 2px var(--accent)}
-.cd .ob{font-size:9.5px;line-height:1.15;color:var(--ink2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.cd .ob.major{color:var(--warm)}
-.cd .ev{font-size:9.5px;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--accent-soft);color:var(--accent);border-radius:4px;padding:0 3px}
-.cd .more{font-size:9px;color:var(--muted)}
-.lit-pu{border-bottom-color:#7B4FB8} .lit-wh{border-bottom-color:#E6B422} .lit-gr{border-bottom-color:#3E9B5B} .lit-rd{border-bottom-color:#D64545}
+.cal-mark{display:inline-flex;align-items:center;gap:3px;font-size:11px;line-height:15px;font-weight:600;color:var(--accent);white-space:nowrap}
+.cal-mark::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.cal-mark.obs{color:var(--ink2)}
+.cal-mark.obs::before{background:var(--season)}
+.cal-detail{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.cal-detail .row{justify-content:space-between}
+#calCounts{display:flex;flex-wrap:wrap;gap:5px}
+#calCounts:empty{display:none}
+@media(max-width:370px){.cal{gap:2px;margin-inline:-8px}.cd.check::before{left:2px;top:4px}.cal-mark .short{display:none}}
 .litpill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;border-radius:999px;padding:2px 9px;background:var(--surface2)}
 .litpill i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .cal-leg{display:flex;flex-wrap:wrap;gap:8px;font-size:11px;color:var(--muted)}
 .cal-leg i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
 .evrow{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
-.evrow .tx{flex:1;min-width:0}
+.evrow .tx{flex:1;min-width:0;overflow-wrap:anywhere}
 .evrow .tx b{display:block;font-size:14px}
 .evrow .tx small{color:var(--muted);font-size:12px;white-space:pre-wrap}
 .evrow .tag{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;flex:none;margin-top:2px}
@@ -525,7 +533,7 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 /* ---------- state ---------- */
 const S={
   db:null, dl:null, ready:false, failed:false, canWrite:true,
-  members:[], att:{}, cfg:{...DEF},
+  members:[], att:{}, attReady:false, cfg:{...DEF},
   who:ls.get("his.who"), tab:({conti:"plan"})[ls.get("his.tab")]||ls.get("his.tab")||"check",
   date:nearCheckDay(today()), week:sundayOf(today()),
   votes:{}, reasons:{}, vf:"all", events:[], calM:mk(today()), calD:today(), calOpen:false, stab:"rank", sheetM:mk(today()), planM:mk(sundayOf(today())), vd:"", mvotes:{}, mline:{}, dvotes:null, sample:null, lineup:null, conti:null, logs:{}, logMonth:mk(today()),
@@ -656,11 +664,12 @@ async function init(){
   sub("members",db.collection("members"),s=>{
     S.members=s.docs.map(d=>({id:d.id,...d.data()}));
     if(!s.metadata.fromCache){S.ready=true;S.failed=false;clearTimeout(timer)}
+    updateCalCounts();
     refresh();
   });
-  sub("att",db.collection("att"),s=>{const o={};s.docs.forEach(d=>{o[d.id]=(d.data().records)||{}});S.att=o;refresh()});
+  sub("att",db.collection("att"),s=>{const o={};s.docs.forEach(d=>{o[d.id]=(d.data().records)||{}});S.att=o;S.attReady=true;updateCalCounts();refresh()});
   sub("events",db.collection("events"),s=>{S.events=s.docs.map(d=>({id:d.id,...d.data()}));if(S.calOpen){const a=document.activeElement;if(!(a&&a.closest&&a.closest("#modal")&&/INPUT|TEXTAREA/.test(a.tagName)))calRender()}});
-  sub("cfg",db.doc("config/main"),s=>{S.cfg={...DEF,...(s.exists?s.data():{})};refresh();renderWho();if($("#whoOv").innerHTML)showWho()});
+  sub("cfg",db.doc("config/main"),s=>{S.cfg={...DEF,...(s.exists?s.data():{})};updateCalCounts();refresh();renderWho();if($("#whoOv").innerHTML)showWho()});
   subWeek();subDate();subMonth();subLogs();
 }
 
@@ -972,34 +981,57 @@ function litYear(y){
 const LIT={pu:"#7B4FB8",wh:"#E6B422",gr:"#3E9B5B",rd:"#D64545"};
 function seasonOf(d){
   const y=Number(d.slice(0,4)),L=litYear(y);
-  if(d>=y+"-12-25"||d<=y+"-01-05")return {name:"성탄절기",c:"wh"};
-  if(d>=L.adv)return {name:"대림절",c:"pu"};
-  if(d<L.ash)return {name:"주현절기",c:"gr"};
-  if(d<L.E)return {name:d>=addDays(L.E,-7)?"고난주간":"사순절",c:"pu"};
-  if(d<L.pent)return {name:"부활절기",c:"wh"};
-  if(d<L.crea)return {name:"성령강림절기",c:"rd"};
-  return {name:"창조절",c:"gr"};
+  if(d<=y+"-01-05")return {name:"성탄절기",c:"wh",from:(y-1)+"-12-25",to:y+"-01-05"};
+  if(d>=y+"-12-25")return {name:"성탄절기",c:"wh",from:y+"-12-25",to:(y+1)+"-01-05"};
+  if(d>=L.adv)return {name:"대림절",c:"pu",from:L.adv,to:y+"-12-24"};
+  if(d<L.ash)return {name:"주현절기",c:"gr",from:y+"-01-06",to:addDays(L.ash,-1)};
+  const holy=addDays(L.E,-7);
+  if(d<holy)return {name:"사순절",c:"pu",from:L.ash,to:addDays(holy,-1)};
+  if(d<L.E)return {name:"고난주간",c:"pu",from:holy,to:addDays(L.E,-1)};
+  if(d<L.pent)return {name:"부활절기",c:"wh",from:L.E,to:addDays(L.pent,-1)};
+  if(d<L.crea)return {name:"성령강림절기",c:"rd",from:L.pent,to:addDays(L.crea,-1)};
+  return {name:"창조절",c:"gr",from:L.crea,to:addDays(L.adv,-1)};
 }
 const obsOn=d=>(litYear(Number(d.slice(0,4))).obs[d]||[]);
 const evEnd=e=>e.end&&e.end>e.date?e.end:e.date;
 const evOn=d=>S.events.filter(e=>e.date&&e.date<=d&&d<=evEnd(e)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||"")<(b.at||"")?-1:1);
 const evSpan=e=>evEnd(e)!==e.date?`${fmtShort(e.date)}~${mk(evEnd(e))===mk(e.date)?Number(evEnd(e).slice(8)):fmtShort(evEnd(e))}`:fmtShort(e.date);
 function calOpen(){S.calOpen=true;S.calM=mk(today());S.calD=today();calRender()}
+function updateCalCounts(){
+  const box=$("#calCounts"),d=S.calD;
+  if(!box)return;
+  if(!settled(d)){box.textContent=dayTag(d);return}
+  if(!S.ready||!S.attReady){box.textContent=S.failed?"출석 기록을 불러오지 못했습니다.":"출석 기록을 불러오는 중…";return}
+  if(!recordedDates(d,d).length){box.textContent="확정된 출석 기록이 없습니다.";return}
+  const counts={P:0,L:0,A:0,E:0};
+  activeMembers().filter(m=>memberOn(m,d)).forEach(m=>counts[statusOn(m,d)]++);
+  box.innerHTML=Object.entries(counts).map(([s,n])=>`<span class="st ${s}">${ST[s]} ${n}명</span>`).join("");
+}
+function calDay(d,sel){
+  const sn=seasonOf(d),obs=obsOn(d),events=evOn(d),check=isCheckDay(d),now=d===today();
+  const label=[fmtD(d),sn.name,check?"출석일":"",...obs.map(o=>o.name),...events.map(e=>e.title)].filter(Boolean).join(", ");
+  let mark=obs.length?`<span class="cal-mark obs">절기</span>`:"";
+  if(events.length){
+    const short=Array.from(events[0].title||"").slice(0,2).join("");
+    mark=`<span class="cal-mark">${events.length>1?`+${events.length-1}`:`<span class="short">${esc(short)}</span>`}</span>`;
+  }
+  return `<button class="cd ${mk(d)!==S.calM?"out":""} ${check?"check":""} ${now?"today":""} ${d===sel?"sel":""}" style="--season:${LIT[sn.c]}" data-act="calDay" data-v="${d}" aria-label="${esc(label)}" aria-pressed="${d===sel}"${now?' aria-current="date"':""}><span class="n">${pd(d).getDate()}</span>${mark}</button>`;
+}
 function calRender(){
   if(!S.calOpen)return;
   const M=S.calM,first=M+"-01",start=addDays(first,-pd(first).getDay());
-  const cells=[];for(let i=0;i<42;i++){const d=addDays(start,i);if(i>=35&&mk(d)!==M)break;cells.push(d)}
+  const cells=[];for(let i=0;i<42;i++){const d=addDays(start,i);if(i===35&&mk(d)!==M)break;cells.push(d)}
   const sel=S.calD,so=seasonOf(sel),ob=obsOn(sel),ev=evOn(sel);
   const monthEv=S.events.filter(e=>e.date&&e.date<=M+"-31"&&evEnd(e)>=M+"-01").sort((a,b)=>a.date<b.date?-1:1);
   openModal(`<div class="cal-h"><button class="iconbtn" data-act="calShift" data-v="-1" aria-label="이전 달">${ICON.prev}</button><span class="t">${fmtM(M)}</span><button class="iconbtn" data-act="calShift" data-v="1" aria-label="다음 달">${ICON.next}</button></div>
-    <div class="row" style="justify-content:space-between"><span class="litpill"><i style="background:${LIT[seasonOf(M+"-15").c]}"></i>${seasonOf(M+"-15").name}</span><button class="btn sm" data-act="calToday">오늘</button></div>
+    <div class="row" style="justify-content:space-between"><span class="litpill"><i style="background:${LIT[so.c]}"></i>${so.name} · ${fmtShort(so.from)}~${fmtShort(so.to)}</span><button class="btn sm" data-act="calToday">오늘</button></div>
     <div class="cal">${DOW.map(w=>`<span class="dw">${w}</span>`).join("")}
-      ${cells.map(d=>{const o=obsOn(d),e=evOn(d),sn=seasonOf(d);const items=[...o.map(x=>`<span class="ob ${x.major?"major":""}">${esc(x.name.replace(/ \(.+\)/,""))}</span>`),...e.map(x=>`<span class="ev">${esc(x.title)}</span>`)];
-        return `<button class="cd lit-${sn.c} ${mk(d)!==M?"out":""} ${pd(d).getDay()===0?"sun":""} ${d===today()?"today":""} ${d===sel?"sel":""}" data-act="calDay" data-v="${d}" aria-label="${fmtD(d)}"><span class="n">${pd(d).getDate()}</span>${items.slice(0,2).join("")}${items.length>2?`<span class="more">+${items.length-2}</span>`:""}</button>`}).join("")}
+      ${cells.map(d=>calDay(d,sel)).join("")}
     </div>
-    <div class="cal-leg"><span><i style="background:${LIT.pu}"></i>대림·사순</span><span><i style="background:${LIT.wh}"></i>성탄·부활</span><span><i style="background:${LIT.rd}"></i>성령강림</span><span><i style="background:${LIT.gr}"></i>주현·창조</span></div>
-    <div>
-      <div class="row" style="justify-content:space-between"><h3 style="font-size:16px">${fmtD(sel)}</h3><span class="litpill"><i style="background:${LIT[so.c]}"></i>${so.name}</span></div>
+    <div class="cal-leg"><span class="check-key">출석일</span><span><i style="background:${LIT.pu}"></i>대림·사순</span><span><i style="background:${LIT.wh}"></i>성탄·부활</span><span><i style="background:${LIT.rd}"></i>성령강림</span><span><i style="background:${LIT.gr}"></i>주현·창조</span></div>
+    <div class="cal-detail">
+      <div class="row"><h3 style="font-size:16px">${fmtD(sel)}</h3><span class="hint">${so.name}${isCheckDay(sel)?" · 출석일":""}</span></div>
+      ${isCheckDay(sel)?'<div id="calCounts" class="hint num" role="status"></div>':""}
       ${ob.map(x=>`<div class="evrow"><span class="tag ob">교회력</span><div class="tx"><b>${esc(x.name)}</b></div></div>`).join("")}
       ${ev.map(x=>`<div class="evrow"><span class="tag ev">일정</span><div class="tx"><b>${esc(x.title)}</b>${evEnd(x)!==x.date?`<small>${evSpan(x)}</small><br>`:""}${x.memo?`<small>${esc(x.memo)}</small><br>`:""}<small>${esc(x.by||"")}</small></div>${S.canWrite?`<button class="btn sm warn" data-act="evDel" data-id="${x.id}">삭제</button>`:""}</div>`).join("")}
       ${!ob.length&&!ev.length?'<p class="hint">이 날은 등록된 절기나 일정이 없습니다.</p>':""}
@@ -1007,6 +1039,7 @@ function calRender(){
     ${monthEv.length?`<div><h4 style="margin:4px 0 4px;font-size:13px">${fmtM(M)} 일정 ${monthEv.length}개</h4>${monthEv.map(x=>`<div class="evrow" style="padding:6px 0"><span class="tag ev num">${evSpan(x)}</span><div class="tx"><b style="font-size:13px">${esc(x.title)}</b>${x.memo?`<small>${esc(x.memo)}</small>`:""}</div></div>`).join("")}</div>`:""}
     <p class="hint">교회력은 부활절 날짜를 기준으로 자동 계산합니다. 교단·교회마다 지키는 절기가 조금 다를 수 있어요.</p>
     <div class="acts"><button class="btn" data-act="calClose">닫기</button></div>`);
+  updateCalCounts();
 }
 async function evAdd(){
   const t=($("#evT").value||"").trim(),memo=($("#evMemo").value||"").trim();if(!t){toast("일정 이름을 입력해 주세요.");return}
