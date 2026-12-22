@@ -339,6 +339,9 @@ body:has(.undobar) .toast{bottom:calc(var(--navh) + 40px + env(safe-area-inset-b
 .pick{display:flex;flex-direction:column;gap:4px}
 .pick button{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 10px;text-align:left;width:100%}
 .pick button .nm{flex:1;font-weight:600;min-width:0}
+.pick-g{font-size:12px;font-weight:700;color:var(--muted);margin:8px 2px 0}.pick-g:first-child{margin-top:0}
+.pick-s{display:block;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pick-why{color:var(--a)}
+.pick button.off{opacity:.55}
 
 /* 접기/펴기 카드 */
 .fold-h{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
@@ -608,6 +611,7 @@ function subWeek(){
   const w=S.week;
   sub("votes",S.db.doc("votes/"+w),s=>{const v=s.exists?s.data():{};S.votes=v.records||{};S.reasons=v.reasons||{};refresh()});
   sub("lineup",S.db.doc("lineup/"+w),s=>{S.lineup=s.exists?s.data():null;refresh()});
+  if(S.planM!==mk(w)){S.planM=mk(w);S.vd="";subMonth()}
   sub("conti",S.db.doc("conti/"+w),s=>{S.conti=s.exists?s.data():null;refresh()});
 }
 const msubKeys=[];
@@ -1581,11 +1585,18 @@ function reshuffle(){
 }
 function slotModal(side,i){
   const L=S.lineup||{};const cur=side==="leader"?L.leader:(L[side]||[])[i];
-  const el=eligibility(mk(S.week));
-  const list=side==="leader"?activeMembers():activeMembers().filter(m=>m.part!=="세션");
+  const el=eligibility(mk(S.week));const cnt=serveCounts(mk(S.week)).c;
+  const ms=activeMembers();const list=side==="leader"?ms:ms.filter(m=>m.part!=="세션");
+  const whereOf=id=>L.leader===id?"강단":(L.left||[]).indexOf(id)>-1?slotName("left",(L.left||[]).indexOf(id)):(L.right||[]).indexOf(id)>-1?slotName("right",(L.right||[]).indexOf(id)):"";
+  // 0 배정 가능(참석·자격·자리 없음) → 1 이미 자리 있음 → 2 미정 → 3 불참·사유·자격 미달. 같은 그룹은 이번 달 횟수 적은 순, 그다음 파트 순
+  const rows=list.map(m=>{const r=el.res[m.id];const w=wkStatus(m.id);const where=whereOf(m.id);
+    const why=r&&!r.ok?"자격 미달":w.v==="N"?(w.reason?"사유: "+w.reason:"불참"):"";
+    return {m,v:w.v,where,why,n:cnt[m.id]||0,g:why?3:where?1:w.v==="Y"?0:2}});
+  rows.sort((a,b)=>a.g-b.g||a.n-b.n||ms.indexOf(a.m)-ms.indexOf(b.m));
+  const GL=["배정 가능","이미 다른 자리","미정","불참·자격 미달"];
   openModal(`<h3>${side==="leader"?"강단 (인도자) 선택":"마이크 "+slotName(side,i)+" 자리"}</h3>
-    <div class="pick">${list.map(m=>{const r=el.res[m.id];const v=wkStatus(m.id).v;const where=L.leader===m.id?"강단":(L.left||[]).indexOf(m.id)>-1?slotName("left",(L.left||[]).indexOf(m.id)):(L.right||[]).indexOf(m.id)>-1?slotName("right",(L.right||[]).indexOf(m.id)):"";
-      return `<button data-act="slotPick" data-side="${side}" data-i="${i}" data-id="${m.id}" ${m.id===cur?'style="border-color:var(--accent)"':""}>${av(m,"sm")}<span class="nm">${esc(m.name)} <small class="hint">${esc(m.part||"")}${where?" · 현재 "+where:""}</small></span><span class="vb ${v}">${VOTE[v]}</span>${r&&!r.ok?'<span class="st A">불가</span>':""}</button>`}).join("")}</div>
+    <div class="pick">${rows.map((x,k)=>{const m=x.m;
+      return `${k===0||rows[k-1].g!==x.g?`<div class="pick-g">${GL[x.g]}</div>`:""}<button class="${x.g===3?"off":""}" data-act="slotPick" data-side="${side}" data-i="${i}" data-id="${m.id}" ${m.id===cur?'style="border-color:var(--accent)"':""}>${av(m,"sm")}<span class="nm">${esc(m.name)} <small class="hint num">이번 달 ${x.n}회</small><small class="hint pick-s">${esc(m.part||"")}${x.where?" · 현재 "+x.where:""}${x.why&&x.why!=="불참"?` · <span class="pick-why">${esc(x.why)}</span>`:""}</small></span><span class="vb ${x.v}">${VOTE[x.v]}</span></button>`}).join("")}</div>
     <div class="acts"><button class="btn" data-act="slotPick" data-side="${side}" data-i="${i}" data-id="">비우기</button><button class="btn" data-act="close">닫기</button></div>`);
 }
 function slotPick(side,i,id){
