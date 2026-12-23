@@ -1196,7 +1196,7 @@ function vStats(){
   ${dates.length?trendChart(dates,ms):""}
   <div class="subtabs"><button data-act="stab" data-v="rank" aria-current="${S.stab==="rank"}">인원별 순위</button><button data-act="stab" data-v="sheet" aria-current="${S.stab==="sheet"}">월간 출석표</button></div>
   ${S.stab==="sheet"?vSheet():`  <section class="card">
-    <div class="sec-h" style="margin-bottom:6px"><h2>인원별 순위</h2>${help(`주의 = 위 챙김 필요에 있거나 기간 내 불참 환산(결석 + 지각 ${S.cfg.latePerAbsence}회당 1)이 ${S.cfg.absenceLimit}회 이상. 개근 = 결석·지각 없음. 나머지는 보통.<br>챙김 필요 카드에 이미 있는 사람은 주의 그룹에서 접어 둡니다.<br>출석률 = (출석 + 지각) ÷ 예배 수. 사유는 순위에서만 출석과 구분하고, 임사 자격에서는 출석으로 인정합니다.<br>막대 전체 길이 = 기간 내 예배 수.`)}<span class="sp"></span>
+    <div class="sec-h" style="margin-bottom:6px"><h2>인원별 순위</h2>${help(`주의 = 위 챙김 필요(연속 2회 결석 또는 최근 4번 중 3회 결석)에 있거나 기간 내 불참 환산(결석 + 지각 ${S.cfg.latePerAbsence}회당 1)이 ${S.cfg.absenceLimit}회 이상. 개근 = 결석·지각 없음. 나머지는 보통.<br>챙김 필요 카드에 이미 있는 사람은 주의 그룹에서 접어 둡니다.<br>출석률 = (출석 + 지각) ÷ 예배 수. 사유는 순위에서만 출석과 구분하고, 임사 자격에서는 출석으로 인정합니다.<br>막대 전체 길이 = 기간 내 예배 수.`)}<span class="sp"></span>
       <select id="sortSel" aria-label="정렬">${[["abs","결석 많은 순"],["rate","출석률 높은 순"],["name","이름 순"]].map(([k,l])=>`<option value="${k}" ${S.sort===k?"selected":""}>${l}</option>`).join("")}</select></div>
     <div class="legend" style="margin-bottom:6px"><span><i style="background:var(--p)"></i>출석</span><span><i style="background:var(--l)"></i>지각</span><span><i style="background:var(--e)"></i>사유</span></div>
     ${dates.length===0?`<div class="empty">이 기간에 체크된 기록이 없습니다.</div>`:rankList(ranked)}
@@ -1222,17 +1222,17 @@ function rankList(ranked){
     return `<div class="rkg"><i class="${c}"></i>${l} ${rs.length}명</div>${vis.map(row).join("")}
       ${hid.length?`<button class="foldh" data-act="fold" data-v="rkCare" aria-expanded="${!!S.open.rkCare}" style="margin:2px 0 6px"><span class="car">›</span>${S.open.rkCare?"접기":`위 챙김 필요의 ${hid.length}명 펼치기`}</button>`:""}`}).join("")}</div>`;
 }
-/* 챙김 필요: 연속 2회 이상 결석, 또는 이번 달 불참 환산이 임사 불가 기준 - 1 이상. 결석 많은 순 */
+/* 챙김 필요: 연속 2회 이상 결석, 또는 최근 4번의 예배 중 3회 이상 결석. 사유(E)는 결석 아님, 예정·진행 중 예배 제외 */
 function careList(){
-  const M=mk(today());const md=recordedDates(M+"-01",monthEnd(M));const lim=Math.max(1,Number(S.cfg.absenceLimit)||2);
-  return activeMembers().map(m=>{const t=tallyFor(m,md);return {m,k:absStreak(m),e:effAbs(t),a:t.A}})
-    .filter(x=>x.k>=2||(x.e>0&&x.e>=lim-1))
-    .sort((a,b)=>(b.a-a.a)||(b.k-a.k)||(b.e-a.e)||a.m.name.localeCompare(b.m.name,"ko"));
+  const all=recordedDates("0000-01-01","9999-12-31");
+  return activeMembers().map(m=>{const w=all.filter(d=>memberOn(m,d)).slice(-4);const r=w.filter(d=>statusOn(m,d)==="A").length;return {m,k:absStreak(m),r,w:w.length}})
+    .filter(x=>x.k>=2||x.r>=3)
+    .sort((a,b)=>(b.r-a.r)||(b.k-a.k)||a.m.name.localeCompare(b.m.name,"ko"));
 }
 function careCard(){
-  const all=careList();if(!all.length)return "";const lim=S.cfg.absenceLimit;const more=all.length-5;const L=more>0&&!S.open.care?all.slice(0,5):all;
-  return `<section class="card care"><div class="sec-h" style="margin-bottom:4px"><h2>챙김 필요 ${all.length}명</h2>${help(`연속 2회 이상 결석했거나, 이번 달 불참 환산(결석 + 지각 ${S.cfg.latePerAbsence}회당 1회)이 임사 불가 기준(${lim}회)에 가까운 사람입니다. 결석 많은 순. 진행 중·예정인 예배는 빼고 셉니다.`)}</div>
-    ${L.map(({m,k,e})=>`<button class="cr" data-act="memStat" data-id="${m.id}"><span class="nm">${esc(m.name)}<small>${esc(m.part||"")}</small></span><span class="tg">${k>=2?`<span class="st A">${k}회 연속 결석</span>`:""}<span class="st ${e>=lim?"A":"L"}">이번 달 불참 ${e}/${lim}${e>=lim?" · 임사 불가":""}</span></span></button>`).join("")}
+  const all=careList();if(!all.length)return "";const more=all.length-5;const L=more>0&&!S.open.care?all.slice(0,5):all;
+  return `<section class="card care"><div class="sec-h" style="margin-bottom:4px"><h2>챙김 필요 ${all.length}명</h2>${help(`2회 연속 결석했거나, 최근 4번의 예배 중 3회 이상 결석한 사람입니다. 사유는 결석으로 세지 않고, 진행 중·예정인 예배는 빼고 셉니다. 최근 결석 많은 순.`)}</div>
+    ${L.map(({m,k,r,w})=>`<button class="cr" data-act="memStat" data-id="${m.id}"><span class="nm">${esc(m.name)}<small>${esc(m.part||"")}</small></span><span class="tg">${k>=2?`<span class="st A">${k}회 연속 결석</span>`:""}${r>=3&&r>k?`<span class="st ${k>=2?"L":"A"}">최근 ${w}번 중 ${r}회 결석</span>`:""}</span></button>`).join("")}
     ${more>0?`<button class="foldh" data-act="fold" data-v="care" aria-expanded="${!!S.open.care}" style="margin-top:4px"><span class="car">›</span>${S.open.care?"접기":`${more}명 더 보기`}</button>`:""}
   </section>`;
 }
